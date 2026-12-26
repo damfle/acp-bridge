@@ -1,0 +1,71 @@
+# Default values for acp-bridge
+
+replicaCount: 1
+
+image:
+  repository: ghcr.io/damfle/acp-bridge
+  # Empty tag falls back to Chart.appVersion (the released version)
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# Port for the health/metrics HTTP server (/healthz, /readyz, /startupz, /metrics)
+metricsPort: 9090
+
+# Environment variables — override the TOML file per precedence
+# (CLI args > env > file)
+env:
+  ACP_URL: http://acp-backend:3000
+  ACP_LOG_LEVEL: info
+  # readOnlyRootFilesystem: no writable log path — log to stderr
+  ACP_LOG_FILE: stderr
+
+# Existing Secret whose keys are injected as environment variables
+# (e.g. ACP_TLS_CLIENT_KEY) — secrets never live in this chart's values
+existingSecret: ""
+
+# Existing Secret holding PEM files (ca.pem, client.pem, client-key.pem,
+# ws-server.pem, ws-server-key.pem), mounted read-only at pkiMountPath.
+# Point the tls_* config keys / ACP_TLS_* env vars at the mount path.
+pkiSecret: ""
+pkiMountPath: /etc/acp-bridge/pki
+
+# config.toml mounted at /etc/acp-bridge/config.toml — mirrors config.toml.example
+config: |
+  log_level = "info"
+  metrics_port = 9090
+  # url = "http://acp-backend:3000"
+  # otlp_endpoint = "http://otel-collector:4318"
+  # TLS/mTLS for the ACP backend connection (use an https:// url).
+  # tls_ca_cert = "/etc/acp-bridge/pki/ca.pem"
+  # tls_client_cert = "/etc/acp-bridge/pki/client.pem"
+  # tls_client_key = "/etc/acp-bridge/pki/client-key.pem"
+  # WebSocket bridge mode (`websocket` subcommand instead of `stdio` in args)
+  # [websocket]
+  # listen = "0.0.0.0:8080"
+  # tls_cert = "/etc/acp-bridge/pki/ws-server.pem"
+  # tls_key = "/etc/acp-bridge/pki/ws-server-key.pem"
+  # HTTP/SSE bridge mode (`http` subcommand instead of `stdio` in args)
+  # [http]
+  # listen = "0.0.0.0:8080"
+  # command = "my-acp-agent"
+  # args = ["--acp-stdio"]
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]

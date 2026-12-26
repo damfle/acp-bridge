@@ -1,0 +1,63 @@
+# Rust build artifacts
+/target
+**.rs.bk
+/test_writer
+
+# Rust binary output
+/rust_out
+
+# Lockfiles (never committed — pinning via manifest constraints only)
+Cargo.lock
+flake.lock
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+logs/
+
+# Local configuration (may contain secrets — the real config stays
+# untracked; config.toml.example is the committed template)
+config.toml
+config.yml
+!config.toml.example
+
+# Local data directory
+/local/share/acp-bridge/
+
+# Databases
+*.db
+
+# Nix
+result/
+result-*/
+nix-result*
+.direnv
+
+# Container build leftovers
+.container/
+*.tar
+oci-layout/
+
+# Release artifacts (produced by the cd workflow)
+dist/
+prebuilt/
+
+# Vendored dependencies (unless explicitly vendored)
+vendor/
+
+# Temporary files
+*.tmp

@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "acp-bridge.fullname" . }}
+  labels:
+    {{- include "acp-bridge.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "acp-bridge.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.metricsPort }}
+      targetPort: http
+      protocol: TCP

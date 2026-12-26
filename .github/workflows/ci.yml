@@ -1,0 +1,66 @@
+name: ci
+
+# CI runs on x86_64 only: fmt, lint, test, then a release build on the host.
+# Multi-arch binaries and containers (amd64, arm64, riscv64) are built by the
+# cd workflow on version tags — not here.
+#
+# When all gates pass on main, the tag job pushes an annotated v<version> tag
+# (version from cargo metadata) using a custom PAT (secret RELEASE_PAT,
+# contents: write). Pushes made with the default GITHUB_TOKEN do not
+# re-trigger workflows; the PAT push triggers cd automatically.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: write # push the v* release tag on main
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest # x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+
+      - name: fmt
+        run: cargo fmt --all -- --check
+
+      - name: lint
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: test
+        run: cargo test --workspace --all-features
+
+  build:
+    needs: ci
+    runs-on: ubuntu-latest # x86_64 host build only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+
+      - name: build
+        run: cargo build --workspace --release --all-features
+
+  tag:
+    needs: [ci, build]
+    if: github.ref == 'refs/heads/main' && success()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags, so the tag-exists check is idempotent
+          # Custom PAT: the tag push must re-trigger workflows (cd).
+          token: ${{ secrets.RELEASE_PAT }}
+      - name: tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '([.packages[] | select(any(.targets[].kind[]; . == "bin"))][0] // .packages[0]).version')
+          if git rev-parse "v${VERSION}" >/dev/null 2>&1; then
+            echo "Tag v${VERSION} already exists, skipping"
+          else
+            git tag -a "v${VERSION}" -m "Release v${VERSION}"
+            git push origin "v${VERSION}"
+          fi

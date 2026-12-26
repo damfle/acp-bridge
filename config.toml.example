@@ -1,0 +1,94 @@
+# acp-bridge configuration
+# Copy this file to config.toml and fill in the values.
+#
+# The client-facing transport is a mandatory subcommand:
+#   acp-bridge stdio     ...   (NDJSON over stdin/stdout)
+#   acp-bridge websocket ...   (ws:// or wss:// server)
+#   acp-bridge http      ...   (HTTP/SSE endpoint → stdio agent)
+#
+# Precedence (highest first): CLI args > environment variables > this file.
+# Environment variable names: ACP_URL, ACP_LOG_LEVEL, ACP_LOG_FILE,
+# ACP_CONFIG, ACP_METRICS_PORT, ACP_NO_METRICS, ACP_OTLP_ENDPOINT,
+# ACP_TLS_CA_CERT, ACP_TLS_CLIENT_CERT, ACP_TLS_CLIENT_KEY,
+# ACP_WS_LISTEN, ACP_WS_TLS_CERT, ACP_WS_TLS_KEY,
+# ACP_HTTP_LISTEN, ACP_AGENT_COMMAND, ACP_AGENT_ARGS.
+# The file itself is selected with --config / ACP_CONFIG (default: config.toml).
+
+# URL of the ACP HTTP/SSE backend endpoint
+# CLI: --url / -u    Env: ACP_URL
+# url = "http://127.0.0.1:3000"
+
+# Log level: trace, debug, info, warn, error
+# CLI: --log-level / -l    Env: ACP_LOG_LEVEL
+# log_level = "info"
+
+# Log file path. Use "stderr" to log to stderr instead.
+# Default: $XDG_STATE_HOME/acp-bridge/bridge.log
+# CLI: --log-file    Env: ACP_LOG_FILE
+# log_file = "stderr"
+
+# Port for the health/metrics HTTP server (serves /healthz, /readyz,
+# /startupz, /metrics). Set no_metrics = true to disable.
+# CLI: --metrics-port    Env: ACP_METRICS_PORT
+# metrics_port = 9090
+
+# Disable the health/metrics HTTP server entirely.
+# CLI: --no-metrics    Env: ACP_NO_METRICS
+# no_metrics = false
+
+# OTLP/HTTP endpoint for trace export (e.g. http://localhost:4318).
+# Traces are exported to <endpoint>/v1/traces; unset keeps traces local.
+# CLI: --otlp-endpoint    Env: ACP_OTLP_ENDPOINT
+# otlp_endpoint = "http://localhost:4318"
+
+# --- TLS / mTLS for the connection to the ACP HTTP/SSE endpoint ---
+# Use an https:// url for TLS (server certificate verified against the system
+# trust roots). The options below are all optional; plain http:// keeps working.
+
+# PEM CA certificate bundle trusted in addition to the system roots — for an
+# ACP backend whose certificate is issued by a private PKI.
+# CLI: --tls-ca-cert    Env: ACP_TLS_CA_CERT
+# tls_ca_cert = "/etc/pki/acme-ca.pem"
+
+# PEM client certificate chain and PEM private key for mutual TLS (mTLS):
+# the bridge authenticates to the ACP backend with a certificate instead of
+# a token. Both must be set together.
+# CLI: --tls-client-cert / --tls-client-key
+# Env: ACP_TLS_CLIENT_CERT / ACP_TLS_CLIENT_KEY
+# tls_client_cert = "/etc/pki/bridge-client.pem"
+# tls_client_key = "/etc/pki/bridge-client-key.pem"
+
+# --- WebSocket bridge server (`websocket` subcommand) ---
+# Options for the client-facing WebSocket server. Ignored in stdio mode.
+
+# Address to listen on. Clients speak one JSON-RPC message per text frame.
+# CLI: websocket --listen    Env: ACP_WS_LISTEN
+# Default: "127.0.0.1:8080"
+# [websocket]
+# listen = "0.0.0.0:8080"
+
+# PEM server certificate and private key for wss:// (TLS). Both must be set
+# together; omit both for plain ws://. The WebSocket server authenticates
+# itself to clients; client certificates are not requested.
+# CLI: websocket --tls-cert / --tls-key
+# Env: ACP_WS_TLS_CERT / ACP_WS_TLS_KEY
+# tls_cert = "/etc/pki/ws-server.pem"
+# tls_key = "/etc/pki/ws-server-key.pem"
+
+# --- HTTP/SSE bridge server (`http` subcommand) ---
+# Serves the ACP HTTP/SSE endpoint (/acp) in front of a local stdio agent
+# process. Ignored in stdio/websocket modes. Plain HTTP only: keep the
+# listener loopback-only or front it with a TLS terminator.
+
+# Address to listen on.
+# CLI: http --listen    Env: ACP_HTTP_LISTEN
+# Default: "127.0.0.1:8080"
+# [http]
+# listen = "0.0.0.0:8080"
+
+# Command that starts the ACP agent speaking NDJSON over stdin/stdout
+# (required in http mode), plus its arguments (space-separated in the env).
+# CLI: http --command / --arg (repeatable)
+# Env: ACP_AGENT_COMMAND / ACP_AGENT_ARGS
+# command = "my-acp-agent"
+# args = ["--acp-stdio"]

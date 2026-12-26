@@ -1,0 +1,6 @@
+apiVersion: v2
+name: acp-bridge
+description: ACP stdio/WebSocket/HTTP-SSE transport bridge for any ACP agent
+type: application
+version: 0.1.0
+appVersion: "0.1.1"
