@@ -54,19 +54,16 @@ async fn main() -> anyhow::Result<()> {
 
     let result = run(&cfg).await;
 
-    // Flush telemetry exporters before exit
+    match &result {
+        Ok(()) => info!("Bridge shut down normally"),
+        Err(e) => error!(error = %e, "Bridge error"),
+    }
+
+    // Flush telemetry exporters before exit, after the final log events so
+    // they are exported too.
     telemetry::shutdown();
 
-    match result {
-        Ok(()) => {
-            info!("Bridge shut down normally");
-            Ok(())
-        }
-        Err(e) => {
-            error!(error = %e, "Bridge error");
-            Err(e.into())
-        }
-    }
+    result.map_err(anyhow::Error::from)
 }
 
 /// Connect to the ACP server and run the stdio ↔ WebSocket bridge until EOF,

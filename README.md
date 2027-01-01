@@ -75,7 +75,7 @@ cp config.toml.example config.toml
 | `--log-level`, `-l` | `ACP_LOG_LEVEL` | `info` | Log level (trace, debug, info, warn, error) |
 | `--log-file` | `ACP_LOG_FILE` | `$XDG_STATE_HOME/acp-bridge/bridge.log` | Log file path; use `stderr` for stderr |
 | `--config` | `ACP_CONFIG` | `config.toml` | Path to the TOML config file |
-| `--otlp-endpoint` | `ACP_OTLP_ENDPOINT` | unset (telemetry local) | OTLP/HTTP endpoint for trace and metric export |
+| `--otlp-endpoint` | `ACP_OTLP_ENDPOINT` | unset (telemetry local) | OTLP/HTTP endpoint for trace, metric, and log export (`http://` or `https://`) |
 | `--tls-ca-cert` | `ACP_TLS_CA_CERT` | unset | PEM CA bundle trusted in addition to the webpki (Mozilla) roots |
 | `--help`, `-h` | | | Show help |
 | `--version`, `-V` | | | Show version |
@@ -100,13 +100,23 @@ themselves (the editor restarting the bridge process).
 
 ## Telemetry
 
-- Logs are structured JSON (one event per line) written to the log file, or
-  to stderr with `--log-file stderr` — never to stdout.
-- Spans are recorded for every forwarded message (with the JSON-RPC method
-  name) and exported over OTLP/HTTP when `--otlp-endpoint` is set, together
-  with message/error counters (`acp.bridge.messages.to_server`,
-  `acp.bridge.messages.to_client`, `acp.bridge.errors`). Without an endpoint,
-  telemetry stays local.
+- Local logs are structured JSON (one event per line) written to the log
+  file, or to stderr with `--log-file stderr` — never to stdout. The log
+  level comes only from `--log-level` / `ACP_LOG_LEVEL` / `log_level`
+  (CLI > env > file); the `RUST_LOG` environment variable is deliberately
+  not read, so it cannot override the configured level.
+- When `--otlp-endpoint` is set, **all three signals are exported over
+  OTLP/HTTP only**: traces to `<endpoint>/v1/traces`, metrics to
+  `<endpoint>/v1/metrics` (message/error counters:
+  `acp.bridge.messages.to_server`, `acp.bridge.messages.to_client`,
+  `acp.bridge.errors`), and logs to `<endpoint>/v1/logs` (tracing events
+  bridged into OTel logs). There is no health or metrics HTTP endpoint.
+- The endpoint may be `http://` or `https://`; HTTPS is verified against
+  the OS trust store. Without an endpoint, exporters stay local and the
+  metric instruments are no-ops. Note: the OTLP HTTP client loads the OS
+  trust store when it is built (even for `http://` endpoints), so a system
+  without any CA bundle (e.g. a scratch container) cannot initialize the
+  exporter — install a CA bundle or leave `--otlp-endpoint` unset there.
 
 ## Building
 

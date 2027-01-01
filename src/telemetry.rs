@@ -1,16 +1,22 @@
-//! Shared telemetry setup: structured JSON logs plus OpenTelemetry traces
-//! and metrics.
+//! Shared telemetry setup: structured JSON logs plus OpenTelemetry traces,
+//! metrics, and logs.
 //!
-//! Logs are JSON, one event per line, written to a log file (the default) or
-//! to stderr — never to stdout, which is the ACP protocol channel. Traces and
-//! metrics are exported over OTLP/HTTP when an endpoint is configured;
-//! without one no exporter is installed and telemetry stays local (the
-//! metric instruments become no-ops).
+//! Local logs are JSON, one event per line, written to a log file (the
+//! default) or to stderr — never to stdout, which is the ACP protocol
+//! channel. When an OTLP endpoint is configured, traces, metrics, and logs
+//! are all exported over OTLP/HTTP (to `<endpoint>/v1/traces`,
+//! `<endpoint>/v1/metrics`, and `<endpoint>/v1/logs`); without one no
+//! exporter is installed and telemetry stays local (the metric instruments
+//! become no-ops). Endpoints may be `http://` or `https://`; HTTPS is
+//! verified against the OS trust store (reqwest's rustls backend uses
+//! rustls-platform-verifier).
 
 use crate::error::Result;
 use opentelemetry::metrics::Counter;
 use opentelemetry::trace::TracerProvider;
-use opentelemetry_otlp::{MetricExporter, SpanExporter, WithExportConfig};
+use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
+use opentelemetry_otlp::{LogExporter, MetricExporter, SpanExporter, WithExportConfig};
+use opentelemetry_sdk::logs::SdkLoggerProvider;
 use opentelemetry_sdk::metrics::{PeriodicReader, SdkMeterProvider};
 use opentelemetry_sdk::propagation::TraceContextPropagator;
 use opentelemetry_sdk::trace::SdkTracerProvider;
@@ -25,6 +31,8 @@ use tracing_subscriber::{EnvFilter, Registry};
 static TRACER_PROVIDER: OnceLock<SdkTracerProvider> = OnceLock::new();
 /// The global meter provider, set when OTLP export is enabled.
 static METER_PROVIDER: OnceLock<SdkMeterProvider> = OnceLock::new();
+/// The logger provider behind the tracing → OTel logs bridge.
+static LOGGER_PROVIDER: OnceLock<SdkLoggerProvider> = OnceLock::new();
 
 /// Open (creating if needed) the log file for appending, creating parent dirs
 fn open_log_file(path: &str) -> std::io::Result<std::fs::File> {
@@ -83,14 +91,16 @@ impl Write for LogWriter {
     }
 }
 
-/// Initialize telemetry: JSON logs plus optional OTLP/HTTP trace and metric
-/// export.
+/// Initialize telemetry: JSON logs plus optional OTLP/HTTP export of traces,
+/// metrics, and logs.
 ///
 /// `log_file == "stderr"` logs to stderr; otherwise the file at `log_file` is
 /// opened (creating parent dirs), falling back to stderr if that fails.
 /// `otlp_endpoint` enables OTLP/HTTP export of traces to
-/// `<endpoint>/v1/traces` and metrics to `<endpoint>/v1/metrics`; `None`
-/// keeps telemetry local.
+/// `<endpoint>/v1/traces`, metrics to `<endpoint>/v1/metrics`, and logs
+/// (tracing events, bridged via `opentelemetry-appender-tracing`) to
+/// `<endpoint>/v1/logs`; `None` keeps telemetry local. The endpoint may be
+/// `http://` or `https://` — HTTPS is verified against the OS trust store.
 ///
 /// # Errors
 ///
@@ -106,7 +116,11 @@ impl Write for LogWriter {
 /// # }
 /// ```
 pub fn init(log_file: &str, log_level: &str, otlp_endpoint: Option<&str>) -> Result<()> {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(log_level));
+    // The filter is built from the configured level only. RUST_LOG is
+    // deliberately not read: it would override --log-level / ACP_LOG_LEVEL
+    // (and an empty RUST_LOG, which some build environments set, would mute
+    // everything), breaking the documented CLI > env > file precedence.
+    let filter = EnvFilter::new(log_level);
 
     let mut open_err: Option<(String, std::io::Error)> = None;
     let writer = if log_file == "stderr" {
@@ -124,7 +138,7 @@ pub fn init(log_file: &str, log_level: &str, otlp_endpoint: Option<&str>) -> Res
         .with_writer(move || writer.clone())
         .json();
 
-    let otel_layer = match otlp_endpoint {
+    let (otel_traces, otel_logs) = match otlp_endpoint {
         Some(endpoint) => {
             let endpoint = endpoint.trim_end_matches('/');
             let span_exporter = SpanExporter::builder()
@@ -147,15 +161,31 @@ pub fn init(log_file: &str, log_level: &str, otlp_endpoint: Option<&str>) -> Res
             opentelemetry::global::set_meter_provider(meter_provider.clone());
             let _ = METER_PROVIDER.set(meter_provider);
 
-            Some(tracing_opentelemetry::layer().with_tracer(tracer_provider.tracer("acp-bridge")))
+            let log_exporter = LogExporter::builder()
+                .with_http()
+                .with_endpoint(format!("{endpoint}/v1/logs"))
+                .build()?;
+            let logger_provider = SdkLoggerProvider::builder()
+                .with_batch_exporter(log_exporter)
+                .build();
+            let _ = LOGGER_PROVIDER.set(logger_provider.clone());
+
+            (
+                Some(
+                    tracing_opentelemetry::layer()
+                        .with_tracer(tracer_provider.tracer("acp-bridge")),
+                ),
+                Some(OpenTelemetryTracingBridge::new(&logger_provider)),
+            )
         }
-        None => None,
+        None => (None, None),
     };
 
     Registry::default()
         .with(filter)
         .with(fmt_layer)
-        .with(otel_layer)
+        .with(otel_traces)
+        .with(otel_logs)
         .init();
 
     if let Some((path, e)) = open_err {
@@ -176,6 +206,9 @@ pub fn shutdown() {
         let _ = provider.shutdown();
     }
     if let Some(provider) = METER_PROVIDER.get() {
+        let _ = provider.shutdown();
+    }
+    if let Some(provider) = LOGGER_PROVIDER.get() {
         let _ = provider.shutdown();
     }
 }

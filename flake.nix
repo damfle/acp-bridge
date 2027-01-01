@@ -19,7 +19,7 @@
           version = (pkgs.lib.importTOML ./Cargo.toml).package.version;
 
           src = ./.;
-          cargoHash = "sha256-dsNYZzxtoMSbgtFmqtZxFjLQTUYb13iSIvtywsBpf2U=";
+          cargoHash = "sha256-G9/JA/yjB5HAs5A7evOZaqXQpMT1mH/orDSLFpmF9xI=";
 
           # No Cargo.lock is committed (repo policy: pin via manifest
           # constraints only). This hook runs in two derivations, both with
@@ -50,6 +50,12 @@
             cmake
             perl
           ];
+
+          # The OTLP exporter's reqwest/rusrles backend loads the OS trust
+          # store when the HTTP client is built (even for http:// endpoints,
+          # and it errors when no roots are found); provide a bundle so the
+          # telemetry export tests can run in the network-less sandbox.
+          SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
 
           meta = with pkgs.lib; {
             description = "ACP stdio/WebSocket transport bridge for any ACP agent";

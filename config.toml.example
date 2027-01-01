@@ -24,9 +24,11 @@
 # CLI: --log-file    Env: ACP_LOG_FILE
 # log_file = "stderr"
 
-# OTLP/HTTP endpoint for trace and metric export (e.g. http://localhost:4318).
-# Traces go to <endpoint>/v1/traces, metrics to <endpoint>/v1/metrics;
-# unset keeps telemetry local.
+# OTLP/HTTP endpoint for trace, metric, and log export
+# (e.g. http://localhost:4318 or https://otel.example.com).
+# Traces go to <endpoint>/v1/traces, metrics to <endpoint>/v1/metrics,
+# logs to <endpoint>/v1/logs; unset keeps telemetry local.
+# HTTPS endpoints are verified against the OS trust store.
 # CLI: --otlp-endpoint    Env: ACP_OTLP_ENDPOINT
 # otlp_endpoint = "http://localhost:4318"
 

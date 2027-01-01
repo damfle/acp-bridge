@@ -29,11 +29,16 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["json", "env-filter", "time"] }
 tracing-opentelemetry = { version = "0.34", default-features = false, features = ["tracing-log"] }
 opentelemetry = "0.33.1"
-opentelemetry_sdk = { version = "0.33.1", features = ["rt-tokio", "trace", "metrics"] }
-opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "http-proto", "reqwest-client", "reqwest-rustls"] }
-# (reqwest comes in transitively via opentelemetry-otlp's reqwest-client /
+opentelemetry_sdk = { version = "0.33.1", features = ["rt-tokio", "trace", "metrics", "logs"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs", "http-proto", "reqwest-blocking-client", "reqwest-rustls"] }
+# Bridges tracing events into OpenTelemetry logs, exported via OTLP.
+opentelemetry-appender-tracing = "0.33.1"
+# (reqwest comes in transitively via opentelemetry-otlp's reqwest-blocking-client /
 # reqwest-rustls features, which also enable its rustls TLS backend; the
-# bridge data path itself is pure WebSocket and needs no HTTP client.)
+# bridge data path itself is pure WebSocket and needs no HTTP client.
+# The blocking client is required: the SDK's default processors drive
+# exports from their own threads via futures block_on, where the async
+# reqwest client would panic for lack of a tokio runtime.)
 futures = "0.3"
 anyhow = "1"
 thiserror = "2"

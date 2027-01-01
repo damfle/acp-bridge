@@ -37,8 +37,9 @@
 //!
 //! Telemetry is set up once via [`telemetry::init`]: JSON logs (to a file or
 //! stderr — never stdout, which is the protocol channel) and, when an OTLP
-//! endpoint is configured, traces and metrics exported over OTLP/HTTP. Call
-//! [`telemetry::shutdown`] before exit to flush the exporters.
+//! endpoint is configured, traces, metrics, and logs all exported over
+//! OTLP/HTTP (`http://` or `https://`, verified against the OS trust store).
+//! Call [`telemetry::shutdown`] before exit to flush the exporters.
 //!
 //! # Transport security
 //!
