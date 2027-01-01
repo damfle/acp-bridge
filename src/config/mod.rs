@@ -102,6 +102,31 @@ pub struct Config {
 
 impl Config {
     /// Whether the configured URL is a `wss://` (TLS) endpoint
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use acp_bridge::config::Config;
+    /// use acp_bridge::tls::TlsConfig;
+    ///
+    /// let cfg = Config {
+    ///     url: "wss://agent.internal:8443/acp".to_string(),
+    ///     log_level: "info".to_string(),
+    ///     log_file: "stderr".to_string(),
+    ///     otlp_endpoint: None,
+    ///     tls: TlsConfig::default(),
+    /// };
+    /// assert!(cfg.uses_tls());
+    ///
+    /// let plain = Config {
+    ///     url: "ws://127.0.0.1:8080/acp".to_string(),
+    ///     log_level: "info".to_string(),
+    ///     log_file: "stderr".to_string(),
+    ///     otlp_endpoint: None,
+    ///     tls: TlsConfig::default(),
+    /// };
+    /// assert!(!plain.uses_tls());
+    /// ```
     pub fn uses_tls(&self) -> bool {
         self.url.starts_with("wss://")
     }

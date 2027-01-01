@@ -69,21 +69,36 @@ pub enum Error {
         source: std::io::Error,
     },
 
-    /// The TLS CA certificate bundle is not valid PEM or contains no certificate.
-    #[error("invalid PEM CA certificate bundle in {path}: {reason}")]
-    TlsCaCertInvalid {
+    /// The PEM CA certificate bundle could not be parsed.
+    #[error("invalid PEM CA certificate bundle in {path}: {source}")]
+    TlsCaCertParse {
         /// Path of the CA bundle that failed to parse
         path: String,
-        /// Why the bundle was rejected (underlying parse error, or "no PEM
-        /// certificate found")
-        reason: String,
+        /// Underlying PEM parse error
+        source: std::io::Error,
+    },
+
+    /// The CA certificate bundle contained no PEM certificates.
+    #[error("no PEM certificate found in {path}")]
+    TlsCaCertEmpty {
+        /// Path of the CA bundle that held no certificates
+        path: String,
+    },
+
+    /// rustls rejected a certificate from the CA bundle.
+    #[error("CA certificate in {path} rejected by rustls: {source}")]
+    TlsCaCertRejected {
+        /// Path of the CA bundle containing the rejected certificate
+        path: String,
+        /// Underlying rustls error
+        source: rustls::Error,
     },
 
     /// The rustls client configuration could not be assembled.
-    #[error("failed to build the TLS client configuration: {reason}")]
+    #[error("failed to build the TLS client configuration: {source}")]
     TlsConfigInvalid {
         /// Underlying rustls error
-        reason: String,
+        source: rustls::Error,
     },
 
     /// The OTLP exporter could not be built.

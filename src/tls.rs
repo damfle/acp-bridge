@@ -56,9 +56,10 @@ impl TlsConfig {
 /// # Errors
 ///
 /// Returns [`Error::TlsFileRead`] if the CA bundle cannot be read,
-/// [`Error::TlsCaCertInvalid`] if it is not valid PEM, holds no certificate,
-/// or holds a certificate rustls rejects, and [`Error::TlsConfigInvalid`] if
-/// the default protocol versions cannot be enabled.
+/// [`Error::TlsCaCertParse`] if it is not valid PEM, [`Error::TlsCaCertEmpty`]
+/// if it holds no certificate, [`Error::TlsCaCertRejected`] if rustls rejects
+/// a certificate, and [`Error::TlsConfigInvalid`] if the default protocol
+/// versions cannot be enabled.
 ///
 /// # Examples
 ///
@@ -78,20 +79,17 @@ pub fn client_config(tls: &TlsConfig) -> Result<Arc<rustls::ClientConfig>> {
         let certs: Vec<rustls::pki_types::CertificateDer<'static>> =
             rustls_pemfile::certs(&mut BufReader::new(&pem[..]))
                 .collect::<std::result::Result<_, _>>()
-                .map_err(|e| Error::TlsCaCertInvalid {
+                .map_err(|source| Error::TlsCaCertParse {
                     path: path.clone(),
-                    reason: e.to_string(),
+                    source,
                 })?;
         if certs.is_empty() {
-            return Err(Error::TlsCaCertInvalid {
-                path,
-                reason: "no PEM certificate found in file".to_string(),
-            });
+            return Err(Error::TlsCaCertEmpty { path });
         }
         for cert in certs {
-            roots.add(cert).map_err(|e| Error::TlsCaCertInvalid {
+            roots.add(cert).map_err(|source| Error::TlsCaCertRejected {
                 path: path.clone(),
-                reason: e.to_string(),
+                source,
             })?;
         }
     }
@@ -101,9 +99,7 @@ pub fn client_config(tls: &TlsConfig) -> Result<Arc<rustls::ClientConfig>> {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
-        .map_err(|e| Error::TlsConfigInvalid {
-            reason: e.to_string(),
-        })?
+        .map_err(|source| Error::TlsConfigInvalid { source })?
         .with_root_certificates(roots)
         .with_no_client_auth();
     Ok(Arc::new(config))
@@ -142,14 +138,19 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("acp-tls-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("ca.pem");
-        std::fs::write(&path, b"not a PEM file").unwrap();
+        // Malformed PEM: valid headers but invalid base64 payload.
+        std::fs::write(
+            &path,
+            b"-----BEGIN CERTIFICATE-----\nnot-valid-base64!!!\n-----END CERTIFICATE-----\n",
+        )
+        .unwrap();
 
         let tls = TlsConfig {
             ca_cert: Some(path.clone()),
         };
         assert!(matches!(
             client_config(&tls),
-            Err(Error::TlsCaCertInvalid { .. })
+            Err(Error::TlsCaCertParse { .. })
         ));
 
         std::fs::remove_dir_all(&dir).ok();
@@ -165,12 +166,10 @@ mod tests {
         let tls = TlsConfig {
             ca_cert: Some(path.clone()),
         };
-        match client_config(&tls) {
-            Err(Error::TlsCaCertInvalid { reason, .. }) => {
-                assert!(reason.contains("no PEM certificate"));
-            }
-            other => panic!("expected TlsCaCertInvalid, got {other:?}"),
-        }
+        assert!(matches!(
+            client_config(&tls),
+            Err(Error::TlsCaCertEmpty { .. })
+        ));
 
         std::fs::remove_dir_all(&dir).ok();
     }
