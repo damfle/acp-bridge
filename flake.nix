@@ -1,5 +1,5 @@
 {
-  description = "ACP stdio/WebSocket/HTTP-SSE transport bridge for any ACP agent";
+  description = "ACP stdio/WebSocket transport bridge for any ACP agent";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/1d060086d60cb76a40cf37109f979d88a5bd6396";
@@ -19,14 +19,25 @@
           version = (pkgs.lib.importTOML ./Cargo.toml).package.version;
 
           src = ./.;
-          cargoHash = "sha256-v5q+MXhOgumFbjYE1jOpTzayX2uUoom5KUGWTff4Ots=";
+          cargoHash = "sha256-G9/JA/yjB5HAs5A7evOZaqXQpMT1mH/orDSLFpmF9xI=";
 
           # No Cargo.lock is committed (repo policy: pin via manifest
-          # constraints only). Generate it inside the vendor fixed-output
-          # derivation, which is the one place with network access; the
-          # cargo setup hook then copies it into the build tree.
+          # constraints only). This hook runs in two derivations, both with
+          # cwd outside the source root:
+          # - the vendor fixed-output derivation (network access): generate
+          #   the lockfile, which fetch-cargo-vendor then vendors;
+          # - the main build (no network): copy the lockfile the vendor
+          #   derivation produced, so the cargo setup hook's consistency
+          #   check passes offline.
           postUnpack = ''
-            ( cd "$sourceRoot" && cargo generate-lockfile )
+            if [ -n "''${cargoDeps:-}" ]; then
+              cp "$cargoDeps/Cargo.lock" "$sourceRoot/Cargo.lock"
+              # cp preserves the store's read-only mode; cargo must be able
+              # to rewrite the lockfile during the offline build.
+              chmod u+w "$sourceRoot/Cargo.lock"
+            else
+              ( cd "$sourceRoot" && cargo generate-lockfile )
+            fi
           '';
           depsExtraArgs = {
             nativeBuildInputs = [ pkgs.cargo ];
@@ -40,8 +51,14 @@
             perl
           ];
 
+          # The OTLP exporter's reqwest/rustls backend loads the OS trust
+          # store when the HTTP client is built (even for http:// endpoints,
+          # and it errors when no roots are found); provide a bundle so the
+          # telemetry export tests can run in the network-less sandbox.
+          SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+
           meta = with pkgs.lib; {
-            description = "ACP stdio/WebSocket/HTTP-SSE transport bridge for any ACP agent";
+            description = "ACP stdio/WebSocket transport bridge for any ACP agent";
             license = licenses.isc;
             mainProgram = "acp-bridge";
           };
@@ -56,7 +73,7 @@
         apps.default = {
           type = "app";
           program = "${acp-bridge}/bin/acp-bridge";
-          meta.description = "ACP stdio/WebSocket/HTTP-SSE transport bridge for any ACP agent";
+          meta.description = "ACP stdio/WebSocket transport bridge for any ACP agent";
         };
 
         devShells.default = pkgs.mkShell {

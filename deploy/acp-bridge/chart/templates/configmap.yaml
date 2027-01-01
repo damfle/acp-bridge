@@ -1,9 +1,0 @@
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: {{ include "acp-bridge.fullname" . }}-config
-  labels:
-    {{- include "acp-bridge.labels" . | nindent 4 }}
-data:
-  config.toml: |
-    {{- .Values.config | nindent 4 }}
