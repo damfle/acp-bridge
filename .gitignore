@@ -42,19 +42,10 @@ config.yml
 *.db
 
 # Nix
-result/
+result
 result-*/
 nix-result*
 .direnv
-
-# Container build leftovers
-.container/
-*.tar
-oci-layout/
-
-# Release artifacts (produced by the cd workflow)
-dist/
-prebuilt/
 
 # Vendored dependencies (unless explicitly vendored)
 vendor/

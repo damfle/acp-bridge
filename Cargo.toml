@@ -5,22 +5,22 @@ edition = "2024"
 rust-version = "1.99.0"
 license = "ISC"
 authors = ["Damien FLETY"]
-description = "ACP stdio/WebSocket/HTTP-SSE transport bridge for any ACP agent"
+description = "ACP stdio/WebSocket transport bridge for any ACP agent"
 
 [[bin]]
 name = "acp-bridge"
 path = "src/main.rs"
 
 [dependencies]
-tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "macros", "io-std", "io-util", "net", "time", "sync", "signal", "process"] }
-reqwest = { version = "0.13", features = ["json", "stream", "rustls"], default-features = false }
-# WebSocket client-side transport (server mode): handshake only, no client TLS
-tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
-# TLS for the WebSocket server (wss://): rustls with the aws-lc-rs provider,
-# matching the one reqwest uses for the backend connection.
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "macros", "io-std", "io-util", "net", "time", "sync", "signal"] }
+# WebSocket client transport (bridge → ACP server): handshake, connect, and
+# the rustls connector used for wss:// URLs.
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake", "__rustls-tls"] }
+# TLS for wss://: rustls with the aws-lc-rs provider and the webpki (Mozilla)
+# root store, plus an optional private CA bundle.
 rustls = "0.23"
-tokio-rustls = { version = "0.26", default-features = false, features = ["aws-lc-rs", "logging", "tls12"] }
 rustls-pemfile = "2"
+webpki-roots = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"
@@ -29,26 +29,21 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["json", "env-filter", "time"] }
 tracing-opentelemetry = { version = "0.34", default-features = false, features = ["tracing-log"] }
 opentelemetry = "0.33.1"
-opentelemetry_sdk = { version = "0.33.1", features = ["rt-tokio", "trace"] }
-opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "http-proto", "reqwest-client", "reqwest-rustls"] }
+opentelemetry_sdk = { version = "0.33.1", features = ["rt-tokio", "trace", "metrics"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "http-proto", "reqwest-client", "reqwest-rustls"] }
+# (reqwest comes in transitively via opentelemetry-otlp's reqwest-client /
+# reqwest-rustls features, which also enable its rustls TLS backend; the
+# bridge data path itself is pure WebSocket and needs no HTTP client.)
 futures = "0.3"
-bytes = "1"
 anyhow = "1"
 thiserror = "2"
-metrics = "0.24"
-metrics-exporter-prometheus = { version = "0.18", default-features = false }
-# HTTP/SSE server mode: hyper is the standard async HTTP/1.1 server behind
-# reqwest anyway; reusing it (server side) avoids hand-rolled HTTP parsing.
-hyper = { version = "1", default-features = false, features = ["http1", "server"] }
-hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
-http-body-util = { version = "0.1", default-features = false }
 
 [dev-dependencies]
-proptest = "1"
-# WebSocket integration tests need the client side (ws:// and wss://).
-tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake", "connect", "stream"] }
+# The binary end-to-end test spawns acp-bridge as a subprocess.
+tokio = { version = "1", default-features = false, features = ["process"] }
 # TLS integration tests: local rustls server + on-the-fly certificates.
-# aws-lc-rs provider matches the one rustls uses inside reqwest.
+# aws-lc-rs provider matches the one rustls uses for the wss:// client.
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws-lc-rs", "logging", "tls12"] }
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 
 [profile.release]
