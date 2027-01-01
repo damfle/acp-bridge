@@ -51,7 +51,7 @@
             perl
           ];
 
-          # The OTLP exporter's reqwest/rusrles backend loads the OS trust
+          # The OTLP exporter's reqwest/rustls backend loads the OS trust
           # store when the HTTP client is built (even for http:// endpoints,
           # and it errors when no roots are found); provide a bundle so the
           # telemetry export tests can run in the network-less sandbox.

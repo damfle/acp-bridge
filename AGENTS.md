@@ -10,7 +10,7 @@
   - No hardcoded pointer width, endianness, word or page size assumptions. Use `usize`/`isize` for sizes and offsets; never `4`/`8` literals.
   - `#[cfg(target_arch)]` only for genuinely arch-specific code (SIMD, atomics), always with a working fallback for every target.
   - Wire formats use explicit fixed-size types (`u32`, `u64`) with defined endianness — never serialized `usize` or `NativeEndian`.
-  - CI runs on x86_64 only; the `cd` workflow builds all three targets (binaries and containers) on release. Host-only code is a bug — keep every target cross-compilable.
+  - CI runs on x86_64 only. Host-only code is a bug — keep every target cross-compilable.
 
 ## Non-negotiable gates
 
@@ -90,11 +90,11 @@ Small, healthy, up-to-date tree. Dependency hell is prevented, not fixed later.
 
 ## Repository state
 
-The repository is stateless. Only source code, `Cargo.toml`, `rust-toolchain.toml`, `flake.nix`, `Containerfile` + `.containerignore`, `deploy/` Helm charts, `.example` templates, and docs are ever committed.
+The repository is stateless. Only source code, `Cargo.toml`, `rust-toolchain.toml`, `flake.nix`, `.example` templates, and docs are ever committed. (Repos that ship a Kubernetes service additionally commit a `Containerfile` + `.containerignore` and `deploy/` Helm charts; this project is a stdio client tool and ships a native binary only.)
 
 - `Cargo.lock` and `flake.lock` are ignored. Pinning happens via manifest constraints (`Cargo.toml`) and inline flake input refs — never via committed lockfiles, even to "fix" a flaky dependency.
 - CI builds from fresh resolution; a green pipeline never depends on a developer's local lockfile.
-- `.gitignore` covers all generated/machine-specific state, kept current as the project evolves: lockfiles, `target/`, `result`, `.direnv`, `.env`, real config files (everything except `*.example`), `*.db`, `*.log`, IDE folders (`.idea/`, `.vscode/` except shared settings), container build leftovers (`.container/`, `*.tar`, `oci-layout/`), nix/vendored artifacts (`nix-result*`, `vendor/` unless explicitly vendored). New tool or artifact → its ignore entry lands in the same commit.
+- `.gitignore` covers all generated/machine-specific state, kept current as the project evolves: lockfiles, `target/`, `result`, `.direnv`, `.env`, real config files (everything except `*.example`), `*.db`, `*.log`, IDE folders (`.idea/`, `.vscode/` except shared settings), nix/vendored artifacts (`nix-result*`, `vendor/` unless explicitly vendored), plus container build leftovers (`.container/`, `*.tar`, `oci-layout/`) in repos that build images. New tool or artifact → its ignore entry lands in the same commit.
 
 ## Nix
 
@@ -184,9 +184,9 @@ CI (GitHub Actions unless another provider) runs on every push and PR, as a stri
 3. `test` — `cargo test --workspace --all-features`
 4. `build` — `cargo build --workspace --release --all-features`
 
-- No `continue-on-error`, no skipped or optional stages. Green means all four passed. CI uses the pinned toolchain, never an ad-hoc install. Cache (`Swatinem/rust-cache`) for speed, never to mask failures. CI runs on x86_64 only (see Project context); the `cd` workflow builds all three targets on release.
-- Existing steps (auto-tag, CD) are preserved when gates are added: extend the pipeline, never break it.
-- Tagging: when all four stages pass on `main`, CI creates an annotated tag derived from the workspace `Cargo.toml` version. The tag is pushed with a custom PAT (secret `RELEASE_PAT`) — never `GITHUB_TOKEN` — so the tag push automatically triggers the `cd` workflow; both workflows authenticate with the same `RELEASE_PAT` secret (contents: write for tags/releases, packages: write for ghcr.io). `cd` also keeps a manual `workflow_dispatch` trigger. Idempotent — skip if the tag exists; a new tag requires a version-bump commit on `main` (bumps are their own commit, never mixed with features). Tags are immutable: never force, move, or delete a published tag. Never tags on other branches or failed pipelines.
+- No `continue-on-error`, no skipped or optional stages. Green means all four passed. CI uses the pinned toolchain, never an ad-hoc install. Cache (`Swatinem/rust-cache`) for speed, never to mask failures. CI runs on x86_64 only (see Project context).
+- Existing steps are preserved when gates are added: extend the pipeline, never break it.
+- Tagging (optional — for repos that cut releases from CI; this repo tags manually): when all four stages pass on `main`, CI creates an annotated tag derived from the workspace `Cargo.toml` version. The tag is pushed with a custom PAT (secret `RELEASE_PAT`) — never `GITHUB_TOKEN` — so the tag push automatically triggers the `cd` workflow; both workflows authenticate with the same `RELEASE_PAT` secret (contents: write for tags/releases, packages: write for ghcr.io). `cd` also keeps a manual `workflow_dispatch` trigger. Idempotent — skip if the tag exists; a new tag requires a version-bump commit on `main` (bumps are their own commit, never mixed with features). Tags are immutable: never force, move, or delete a published tag. Never tags on other branches or failed pipelines.
 
 Example skeleton (GitHub Actions):
 
@@ -204,7 +204,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # tags, so the tag-exists check is idempotent
-          token: ${{ secrets.RELEASE_PAT }} # PAT push triggers cd
+          token: ${{ secrets.RELEASE_PAT }} # only needed with the optional tag job below
       - uses: Swatinem/rust-cache@v2
       - name: fmt
         run: cargo fmt --all -- --check
@@ -214,6 +214,8 @@ jobs:
         run: cargo test --workspace --all-features
       - name: build
         run: cargo build --workspace --release --all-features
+      # optional: auto-tag on main (needs RELEASE_PAT and a cd workflow);
+      # omit for manual tagging, as this repo does
       - name: tag
         if: github.ref == 'refs/heads/main' && success()
         run: |

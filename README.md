@@ -5,10 +5,10 @@ A lightweight, transparent ACP bridge: it lets an editor that speaks ACP over
 **WebSocket transport** (`ws://` or `wss://`).
 
 ```
-┌─────────────┐   stdio (NDJSON)   ┌──────────────┐   WebSocket (text frames)   ┌─────────────┐
-│  ACP Client │ ◄─────────────────► │  acp-bridge  │ ◄──────────────────────────► │  ACP Server │
-│  (e.g. Zed) │                     │              │                              │  (/acp)      │
-└─────────────┘                     └──────────────┘                              └─────────────┘
+┌──────────────┐   stdio (NDJSON)    ┌────────────┐   WebSocket (text frames)   ┌──────────────┐
+│  ACP Client  │ ◄─────────────────► │ acp-bridge │ ◄─────────────────────────► │  ACP Server  │
+│  (e.g. Zed)  │                     │            │                             │   (/acp)     │
+└──────────────┘                     └────────────┘                             └──────────────┘
 ```
 
 Each non-blank stdin line is forwarded as one WebSocket **text frame**; each
@@ -128,6 +128,7 @@ With Nix:
 
 ```sh
 nix build
+nix run -- --url ws://127.0.0.1:8080/acp
 ```
 
 ## License
