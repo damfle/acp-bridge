@@ -19,7 +19,7 @@
           version = (pkgs.lib.importTOML ./Cargo.toml).package.version;
 
           src = ./.;
-          cargoHash = "sha256-ARLRCLwPLBELEfBo1y1JiIq++6EWXlnI99b7KFFvVJQ=";
+          cargoHash = "sha256-dsNYZzxtoMSbgtFmqtZxFjLQTUYb13iSIvtywsBpf2U=";
 
           # No Cargo.lock is committed (repo policy: pin via manifest
           # constraints only). This hook runs in two derivations, both with
