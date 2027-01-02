@@ -6,10 +6,6 @@
 # Rust binary output
 /rust_out
 
-# Lockfiles (never committed — pinning via manifest constraints only)
-Cargo.lock
-flake.lock
-
 # IDE
 .idea
 .vscode
